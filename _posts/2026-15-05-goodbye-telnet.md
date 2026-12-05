@@ -5,7 +5,7 @@ date: "2026-12-2T16:50:00"
 categories: ["Uncategorized"]
 tags: []
 ---
-Microsoft has [https://learn.microsoft.com/en-us/windows/whats-new/deprecated-features#deprecated-features](deprecated) the `telnet` client application and it will be eventually removed from the Windows operating system.
+Microsoft has [deprecated](https://learn.microsoft.com/en-us/windows/whats-new/deprecated-features#deprecated-features) the `telnet` client application and it will be eventually removed from the Windows operating system.
 
 <!--more-->
 
@@ -29,8 +29,8 @@ But, if you don't properly escape to the Telnet shell, whatever you type in the 
 
 This is less than ideal.  Depending on the remote system, it may not handle spurious/unexpected data all too well.  If it's an OT device you're testing against, that could even mean a risk of physical damage to equipment or a life safety issue!
 It's this reason that I've never been a fan of using telnet for diagnostic purposes.
-(Depending on how you've configured your telnet client, it may send additional data even before you get dropped into the session.  The telnet protocol can handle many things such as automatic login and terminal/screen size/feature negotiation.  This protocol-level data may similarly be unexpected by the remote system.)
-https://www.rfc-editor.org/info/std8/
+(Depending on how you've configured your telnet client, it may send additional data even before you get dropped into the session.  The [telnet protocol](https://www.rfc-editor.org/info/std8/) can handle many things such as automatic login and terminal/screen size/feature negotiation.  This protocol-level data may similarly be unexpected by the remote system.)
+
 
 But, if you know how to speak the protocol the remote system is expecting, you can even interact with it directly!
 Watch!
@@ -40,9 +40,8 @@ Watch!
 Apparently my HTTP is a bit rusty.
 
 
-So, what can we use to test bidirectional TCP reachability without telnet?  On Windows PowerShell, there's the Test-NetConnection command.
+So, what can we use to test bidirectional TCP reachability without telnet?  On Windows PowerShell, there's the [Test-NetConnection](https://learn.microsoft.com/en-us/powershell/module/nettcpip/test-netconnection) command.
 This little tool can test ICMP PING, TCP session establishment, as well as override the local routing tables.
-https://learn.microsoft.com/en-us/powershell/module/nettcpip/test-netconnection
 
 
 `Test-NetConnection -ComputerName google.com -Port 80`
