@@ -1,3 +1,13 @@
+**[Cardboard to Clients: Dartmouth's Bryan Ward Sets Up a Full-Stack HPE Mist Network from Sealed Boxes](https://www.youtube.com/watch?v=6LnWlUTNqIk)**\
+HPE\
+*Dec 2026*
+
+
+**[Why Dartmouth Chose a Self-Driving Network](https://www.youtube.com/watch?v=a-1nFKkF5EE)**\
+HPE\
+*Dec 2026*
+
+
 **[Inside Dartmouth College Network: Better Visibility, Faster Troubleshooting](https://marketo.akips.com/OD_WBN_2026_10_Dartmouth_AKIPS_OnDemand.html)**\
 Akips Network Monitoring\
 *Oct 2026*
