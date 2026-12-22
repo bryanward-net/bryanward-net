@@ -31,6 +31,13 @@ Or convert with `--publish` to omit them from the start.
 Images go to `assets/img/posts/<date>-image<N>.<ext>` and are referenced as
 `![alt]({{ "/assets/img/posts/<date>-image<N>.png" | relative_url }})`.
 
+Images keep their **full original quality**. Google's HTML export rescales large images, so the
+script also downloads the DOCX export (which holds the originals), matches each image to its
+original, and copies it byte-for-byte. The one exception is an image the doc crops: it is cut
+from the original at full resolution. Your CSS (`section img`) shrinks images to fit the page,
+and clicking one shows it at full size. A crop can't have more pixels than the part of the
+source image it keeps.
+
 ### Options
 
 | Option | Default | Meaning |
@@ -42,10 +49,12 @@ Images go to `assets/img/posts/<date>-image<N>.<ext>` and are referenced as
 | `--categories a,b` | `Uncategorized` | Front matter categories |
 | `--tags a,b` | none | Front matter tags |
 | `--heading-offset N` | `1` | Added to heading levels. The layout renders the post title as `<h1>`, so Heading 1 becomes `##` |
-| `--max-width PX` | `1600` | Downsize wider images. `0` disables resizing |
+| `--max-width PX` | `0` (off) | Downsize images wider than this. By default images keep full resolution |
+| `--no-crop` | off | Ignore crops made in the doc; use each whole image |
+| `--docx FILE` | downloaded | Local `.docx` export to take original-resolution images from |
 | `--dry-run` | off | Print the post and the files it would write; write nothing |
 | `--force` | off | Overwrite existing files |
-| `--zip FILE` | | Use a local "Web Page (.html, zipped)" export instead of a URL |
+| `--zip FILE` | | Use a local "Web Page (.html, zipped)" export instead of a URL (images then come from that export unless you also pass `--docx`) |
 | `--repo DIR` | parent of `_tools/` | Site root |
 
 If any target file already exists, nothing is written (unless `--force`).

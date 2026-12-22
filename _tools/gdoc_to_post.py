@@ -19,8 +19,10 @@ What it does:
     and the page gets a noindex meta tag.  It is reachable by direct URL only.
     Pass --publish to leave those flags out.  To publish a draft later, delete
     the `draft: true` and `sitemap: false` lines from its front matter.
-  * Resizes images wider than --max-width (default 1600px) and losslessly
-    optimizes PNGs.  Uses image alt text from the doc when there is any.
+  * Keeps images at full original quality: the originals are taken from the
+    DOCX export (Google's HTML export downscales big images) and are copied
+    byte-for-byte, unless the doc crops them (or you pass --max-width).
+    Uses image alt text from the doc when there is any.
   * Writes nothing if any target file already exists (unless --force).
 
 The first non-empty paragraph of the doc is used as the post title (and removed
@@ -61,18 +63,48 @@ def doc_id_from_url(url):
     return m.group(1)
 
 
+def fetch_export(doc_id, fmt):
+    req = urllib.request.Request(f"https://docs.google.com/document/d/{doc_id}/export?format={fmt}",
+                                 headers={"User-Agent": "Mozilla/5.0"})
+    return urllib.request.urlopen(req, timeout=60).read()
+
+
 def download_zip(url):
-    doc_id = doc_id_from_url(url)
-    export = f"https://docs.google.com/document/d/{doc_id}/export?format=zip"
-    req = urllib.request.Request(export, headers={"User-Agent": "Mozilla/5.0"})
     try:
-        data = urllib.request.urlopen(req, timeout=60).read()
+        data = fetch_export(doc_id_from_url(url), "zip")
     except Exception as e:  # noqa: BLE001
         sys.exit(f"Download failed: {e}\nIs the doc shared as 'Anyone with the link'?")
     if not zipfile.is_zipfile(io.BytesIO(data)):
         sys.exit("Google did not return a zip file. Is the doc shared as "
                  "'Anyone with the link can view'?  (Or use --zip with a manual export.)")
     return data
+
+
+def download_docx(url):
+    """The DOCX export holds the original, full-resolution images (the HTML export
+    rescales large ones).  Returns None, with a warning, if it can't be fetched."""
+    try:
+        data = fetch_export(doc_id_from_url(url), "docx")
+        if zipfile.is_zipfile(io.BytesIO(data)):
+            return data
+    except Exception:  # noqa: BLE001
+        pass
+    print("warning: could not download the DOCX export; using the HTML export's images, "
+          "which Google may have downscaled.", file=sys.stderr)
+    return None
+
+
+MEDIA_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff"}
+
+
+def read_docx_media(docx_bytes):
+    """{name: bytes} for the raster images stored in a .docx."""
+    out = {}
+    with zipfile.ZipFile(io.BytesIO(docx_bytes)) as z:
+        for n in z.namelist():
+            if n.startswith("word/media/") and PurePosixPath(n).suffix.lower() in MEDIA_EXT:
+                out[n] = z.read(n)
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -453,11 +485,16 @@ def escape_block_start(s):
 # --------------------------------------------------------------------------- #
 class Images:
     """Maps (source image, crop) -> output file.  Files are staged in `pending`
-    and only written by the caller once every target has been checked."""
+    and only written by the caller once every target has been checked.
 
-    def __init__(self, zf, root, date, out_dir, max_width=0):
+    Quality: images are never re-encoded, resized or optimized unless a crop (from the
+    doc) or --max-width requires it.  When the DOCX export is available, its original
+    full-resolution image replaces the HTML export's (possibly downscaled) copy."""
+
+    def __init__(self, zf, root, date, out_dir, max_width=0, originals=None, crop=True):
         self.zf, self.root, self.date = zf, root, date
-        self.out_dir, self.max_width = out_dir, max_width
+        self.out_dir, self.max_width, self.crop = out_dir, max_width, crop
+        self.originals = originals or {}
         self.variants = {}   # (src, crop box) -> filename
         # Numbers of every image in the export are reserved, so an extra crop
         # variant never takes the number of an image that appears later.
@@ -466,10 +503,55 @@ class Images:
         self.used_numbers = set()
         self.pending = []    # (dest Path, bytes)
         self.crop_skipped = False
+        self._source = {}    # src -> bytes actually used
+        self._sigs = None
 
+    # -- finding the original ---------------------------------------------- #
+    @staticmethod
+    def signature(im):
+        """Tiny RGB thumbnail (alpha flattened onto white), for matching."""
+        rgba = im.convert("RGBA")
+        bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        small = Image.alpha_composite(bg, rgba).convert("RGB").resize((32, 32), Image.Resampling.BILINEAR)
+        return list(small.tobytes()), im.width / im.height
+
+    def best_source(self, src, data):
+        """The full-resolution original of an HTML-export image, if the DOCX has one."""
+        if src in self._source:
+            return self._source[src]
+        best = data
+        if Image is not None and self.originals:
+            if self._sigs is None:
+                self._sigs = []
+                for name, raw in self.originals.items():
+                    try:
+                        with Image.open(io.BytesIO(raw)) as im:
+                            self._sigs.append((name, raw, im.size, *self.signature(im)))
+                    except Exception:  # noqa: BLE001
+                        pass
+            with Image.open(io.BytesIO(data)) as im:
+                size = im.size
+                sig, ratio = self.signature(im)
+            scored = []
+            for name, raw, osize, osig, oratio in self._sigs:
+                if abs(oratio - ratio) / ratio > 0.02:
+                    continue
+                diff = sum(abs(x - y) for x, y in zip(sig, osig)) / len(sig)
+                scored.append((diff, name, raw, osize))
+            if scored:
+                diff, name, raw, osize = min(scored, key=lambda t: t[0])
+                if diff < 8 and osize[0] * osize[1] >= size[0] * size[1]:
+                    best = raw
+                elif diff >= 8:
+                    print(f"warning: no confident match in the DOCX for {src}; "
+                          "using the HTML export's copy.", file=sys.stderr)
+        self._source[src] = best
+        return best
+
+    # -- cropping ---------------------------------------------------------- #
     def crop_box(self, info, natural):
         wrap, W, H = info["wrap"], info["w"], info["h"]
-        if not (wrap and W and H):
+        if not self.crop or not (wrap and W and H):
             return None
         left, top = -info["ml"], -info["mt"]
         if abs(left) < 1 and abs(top) < 1 and abs(wrap[0] - W) < 1.5 and abs(wrap[1] - H) < 1.5:
@@ -480,30 +562,23 @@ class Images:
         return box if box != (0, 0, natural[0], natural[1]) else None
 
     def process(self, data, box):
-        """Crop, downsize and losslessly optimize.  Returns the original bytes
-        when nothing would be gained."""
-        if Image is None:
+        """Returns `data` untouched unless it must be cropped or downsized."""
+        if Image is None or (not box and not self.max_width):
             return data
         with Image.open(io.BytesIO(data)) as im:
-            fmt = im.format
-            out, changed = im, False
-            if box:
-                out, changed = out.crop(box), True
-            if self.max_width and out.width > self.max_width and fmt in ("PNG", "JPEG"):
+            fmt = im.format or "PNG"
+            out = im.crop(box) if box else im
+            if self.max_width and out.width > self.max_width:
                 height = max(1, round(out.height * self.max_width / out.width))
-                out, changed = out.resize((self.max_width, height), Image.Resampling.LANCZOS), True
-            if fmt not in ("PNG", "JPEG"):
-                if not changed:
-                    return data
-                kwargs = {}
-            else:
-                kwargs = {"optimize": True}
-                if fmt == "JPEG":
-                    kwargs["quality"] = 88
+                out = out.resize((self.max_width, height), Image.Resampling.LANCZOS)
+            elif not box:
+                return data
+            kwargs = {"icc_profile": im.info.get("icc_profile")}
+            if fmt == "JPEG":
+                kwargs.update(quality=95, subsampling=0)
             buf = io.BytesIO()
-            out.save(buf, format=fmt or "PNG", **kwargs)
-        new = buf.getvalue()
-        return new if (changed or len(new) < len(data)) else data
+            out.save(buf, format=fmt, **kwargs)
+        return buf.getvalue()
 
     def reference(self, info):
         src = info["src"]
@@ -516,6 +591,7 @@ class Images:
         ext = PurePosixPath(src).suffix.lower() or ".png"
         num = int(re.search(r"(\d+)", PurePosixPath(src).stem).group(1))
 
+        data = self.best_source(src, data)
         box = None
         if Image is not None:
             with Image.open(io.BytesIO(data)) as im:
@@ -676,8 +752,12 @@ def main(argv=None):
     ap.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent), help="site root")
     ap.add_argument("--publish", action="store_true",
                     help="publish: omit `draft: true` (default is an unlisted draft)")
-    ap.add_argument("--max-width", type=int, default=1600,
-                    help="downsize images wider than this many pixels (default 1600; 0 = never)")
+    ap.add_argument("--max-width", type=int, default=0,
+                    help="downsize images wider than this many pixels (default 0 = keep full resolution)")
+    ap.add_argument("--no-crop", action="store_true",
+                    help="ignore crops made in the doc and use each whole image")
+    ap.add_argument("--docx", help="use a local .docx export for original-resolution images "
+                                   "(by default it is downloaded along with the doc)")
     ap.add_argument("--heading-offset", type=int, default=1,
                     help="added to heading levels (default 1: the layout already renders the "
                          "post title as <h1>, so Heading 1 becomes ##); 0 keeps them as-is")
@@ -692,6 +772,8 @@ def main(argv=None):
 
     data = Path(args.zip).read_bytes() if args.zip else download_zip(args.url)
     zf = zipfile.ZipFile(io.BytesIO(data))
+    docx = Path(args.docx).read_bytes() if args.docx else (None if args.zip else download_docx(args.url))
+    originals = read_docx_media(docx) if docx else {}
     html_name = next((n for n in zf.namelist() if n.lower().endswith(".html")), None)
     if not html_name:
         sys.exit("No .html file found in the export.")
@@ -717,7 +799,7 @@ def main(argv=None):
 
     repo = Path(args.repo)
     img_dir = repo / "assets" / "img" / "posts"
-    images = Images(zf, root, args.date, img_dir, args.max_width)
+    images = Images(zf, root, args.date, img_dir, args.max_width, originals, crop=not args.no_crop)
 
     annotate_footnote_refs(blocks, conv.footnotes)
     items, footnote_lines = blocks_to_markdown(blocks, conv.footnotes, images, args.heading_offset)

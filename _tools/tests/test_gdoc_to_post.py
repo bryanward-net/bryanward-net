@@ -58,10 +58,27 @@ BODY = "".join([
 DOC = f"<html><head><style>{CSS}</style></head><body>{BODY}</body></html>"
 
 
-def png(w, h):
+def pattern(kind, w, h):
+    """A recognisable picture (so image matching can tell A, B and C apart), at any size."""
+    im = Image.new("RGB", (w, h), (255, 255, 255))
+    px = im.load()
+    for y in range(h):
+        for x in range(w):
+            u, v = x / w, y / h
+            if kind == "A":
+                px[x, y] = (220, 30, 30) if u < 0.5 else ((30, 30, 220) if abs(u - 0.75) > 0.1 else (30, 200, 30))
+            elif kind == "B":
+                px[x, y] = (240, 220, 40) if v < 0.5 else (10, 10, 10)
+            else:
+                px[x, y] = (30, 200, 200) if (u + v) < 1 else (200, 30, 200)
     buf = io.BytesIO()
-    Image.new("RGB", (w, h), (200, 30, 30)).save(buf, "PNG")
+    im.save(buf, "PNG")
     return buf.getvalue()
+
+
+def png(w, h):
+    """The HTML export's images: image1 is picture A (4:2.5 shape), image2 is picture B."""
+    return pattern("A", w, h) if (w, h) == (1000, 400) else pattern("B", w, h)
 
 
 def make_zip(path):
@@ -160,17 +177,48 @@ class ConvertTests(unittest.TestCase):
         # image2 is the third file, numbered 2
         self.assertTrue((img / "2026-01-02-image2.png").exists())
 
-    # -- #4 resize ---------------------------------------------------------- #
-    def test_max_width(self):
+    # -- full quality by default; resizing is opt-in ------------------------ #
+    def test_full_resolution_and_untouched_bytes_by_default(self):
         self.run_main()
+        img = self.repo / "assets/img/posts"
+        with Image.open(img / "2026-01-02-image2.png") as im:
+            self.assertEqual(im.size, (2000, 500))          # not downsized
+        self.assertEqual((img / "2026-01-02-image2.png").read_bytes(), png(2000, 500))  # not re-encoded
+
+    def test_max_width_is_opt_in(self):
+        self.run_main("--max-width", "1600")
         with Image.open(self.repo / "assets/img/posts/2026-01-02-image2.png") as im:
             self.assertEqual(im.size, (1600, 400))
-        other = self.tmp / "nores"
-        other.mkdir()
-        self.repo = other
-        self.run_main("--max-width", "0")
-        with Image.open(other / "assets/img/posts/2026-01-02-image2.png") as im:
-            self.assertEqual(im.size, (2000, 500))
+
+    # -- originals from the DOCX export ------------------------------------- #
+    def make_docx(self):
+        """A docx whose media are higher-resolution versions of the HTML export's images,
+        stored under different names and in a different order, plus a same-shape decoy."""
+        path = self.tmp / "export.docx"
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("word/media/image1.png", pattern("B", 4000, 1000))   # = html image2 (hi-res)
+            z.writestr("word/media/image2.png", pattern("A", 2000, 800))    # = html image1 (hi-res)
+            z.writestr("word/media/image3.png", pattern("C", 2000, 800))    # decoy: same shape as A
+        return path
+
+    def test_originals_from_docx(self):
+        docx = self.make_docx()
+        self.run_main("--docx", str(docx))
+        img = self.repo / "assets/img/posts"
+        # html image2 (B, 2000x500) -> the 4000x1000 original, byte-for-byte
+        self.assertEqual((img / "2026-01-02-image2.png").read_bytes(), pattern("B", 4000, 1000))
+        # uncropped html image1 (A) -> the 2000x800 original, byte-for-byte (not the decoy)
+        self.assertEqual((img / "2026-01-02-image3.png").read_bytes(), pattern("A", 2000, 800))
+        # cropped variant is cut from the original: 250x100 display px of a 500x200 display
+        # -> scale 4 -> 1000x400
+        with Image.open(img / "2026-01-02-image1.png") as im:
+            self.assertEqual(im.size, (1000, 400))
+
+    def test_no_crop(self):
+        self.run_main("--no-crop")
+        img = self.repo / "assets/img/posts"
+        self.assertEqual((img / "2026-01-02-image1.png").read_bytes(), png(1000, 400))
+        self.assertFalse((img / "2026-01-02-image3.png").exists())   # no second variant
 
     # -- #3 no partial writes ----------------------------------------------- #
     def test_conflict_writes_nothing(self):
