@@ -32,6 +32,7 @@ it, images are copied as-is.  Tests:  cd _tools && uv run python -m unittest dis
 
 import argparse
 import datetime as dt
+import html
 import io
 import re
 import sys
@@ -351,6 +352,41 @@ def escape_with_autolinks(s):
     return "".join(out)
 
 
+def plain_text(runs):
+    """Runs -> one line of plain text (for tooltips)."""
+    return re.sub(r"\s+", " ", "".join(r.text for r in runs if r.kind == "text")).strip()
+
+
+def attr_escape(s):
+    s = html.escape(s, quote=True)
+    return re.sub(r"\{(?=[{%])", "&#123;", s)  # keep Liquid out of attributes too
+
+
+def footnote_ref_html(extra):
+    """Same markup kramdown generates for [^n], plus a title= so hovering shows the note.
+    (Markdown footnotes can't carry attributes, so we write the HTML ourselves.)"""
+    n, title = extra
+    t = f' title="{attr_escape(title)}"' if title else ""
+    return (f'<sup id="fnref:{n}"><a href="#fn:{n}" class="footnote" rel="footnote" '
+            f'role="doc-noteref"{t}>{n}</a></sup>')
+
+
+def annotate_footnote_refs(blocks, footnotes):
+    """Attach (number, tooltip text) to every footnote reference run."""
+    titles = {n: plain_text(b.runs) for n, b in footnotes.items()}
+
+    def walk(runs):
+        for r in runs:
+            if r.kind == "fnref":
+                r.extra = (r.extra, titles.get(r.extra, ""))
+
+    for b in list(blocks) + list(footnotes.values()):
+        walk(b.runs)
+        for row in b.rows:
+            for cell in row:
+                walk(cell)
+
+
 def merge_runs(runs):
     out = []
     for r in runs:
@@ -400,7 +436,7 @@ def render_runs(runs, images, strip_bold=False):
                 r = Run("text", r.text, r.fmt - {"bold"}, r.href)
             parts.append(render_text_run(r))
         elif r.kind == "fnref":
-            parts.append(f"[^{r.extra}]")
+            parts.append(footnote_ref_html(r.extra))
         elif r.kind == "img":
             parts.append("\n\n" + images.reference(r.extra) + "\n\n")
     s = re.sub(r"\n{3,}", "\n\n", "".join(parts))
@@ -559,11 +595,21 @@ def blocks_to_markdown(blocks, footnotes, images, heading_offset=0):
                     out.append(("list", f"{indent}{marker} {text}"))
             else:
                 out.append(("p", escape_block_start(text)))
-    # footnote definitions
+    # Footnotes: written as HTML (not [^n]: ...) so the references can carry tooltips.
+    # markdown="1" makes kramdown still render the markdown inside.  Same structure
+    # kramdown itself generates, so the theme's footnote styling applies.
     fn = []
-    for n in sorted(footnotes):
-        fn.append((f"[^{n}]: " + render_runs(footnotes[n].runs, images), n))
-    return out, [t for t, _ in fn]
+    if footnotes:
+        fn.append('<div class="footnotes" role="doc-endnotes" markdown="1">')
+        fn.append('<ol markdown="1">')
+        for n in sorted(footnotes):
+            fn.append(f'<li id="fn:{n}" markdown="1">')
+            fn.append(render_runs(footnotes[n].runs, images)
+                      + f' <a href="#fnref:{n}" class="reversefootnote" role="doc-backlink">&#8617;</a>')
+            fn.append("</li>")
+        fn.append("</ol>")
+        fn.append("</div>")
+    return out, fn
 
 
 def list_type_changed(prev_item, text):
@@ -600,7 +646,7 @@ def assemble(items, footnote_lines, more_after_first_p=True):
         if kind == "list":
             last_list = text
     if footnote_lines:
-        body += "\n\n" + "\n".join(footnote_lines)
+        body += "\n\n---\n\n" + "\n".join(footnote_lines)   # <hr> before the footnotes
     # "<!--more-->" at the very end of a one-paragraph post is pointless
     body = re.sub(r"\n\n<!--more-->$", "", body)
     return body + "\n"
@@ -673,6 +719,7 @@ def main(argv=None):
     img_dir = repo / "assets" / "img" / "posts"
     images = Images(zf, root, args.date, img_dir, args.max_width)
 
+    annotate_footnote_refs(blocks, conv.footnotes)
     items, footnote_lines = blocks_to_markdown(blocks, conv.footnotes, images, args.heading_offset)
     body = assemble(items, footnote_lines)
 

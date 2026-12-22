@@ -53,7 +53,7 @@ BODY = "".join([
     image_para("image1.png", "", 500, 200, 500, 200),
     image_para("image2.png", "", 2000, 500, 2000, 500),
     '<hr style="page-break-before:always;display:none;">',
-    '<div><p class="c0"><a href="#ftnt_ref1" id="ftnt1">[1]</a><span>&nbsp;The note.</span></p></div>',
+    '<div><p class="c0"><a href="#ftnt_ref1" id="ftnt1">[1]</a><span>&nbsp;The &quot;note&quot; &amp; &lt;tags&gt; with </span><span class="b">bold</span></p></div>',
 ])
 DOC = f"<html><head><style>{CSS}</style></head><body>{BODY}</body></html>"
 
@@ -127,9 +127,15 @@ class ConvertTests(unittest.TestCase):
         self.assertIn("```\nline1\n\n    line2\n```", md)
         self.assertIn("```\nsolo\n```\n\nAfter trailing blank", md)   # trailing blank line not kept
         self.assertIn("| H1 | H2 |\n|---|---|\n| a | b |", md)
-        self.assertIn("Footnoted[^1] text", md)
-        self.assertIn("[^1]: The note.", md)
-        self.assertNotIn("\n---\n\n[^1]", md)             # Google's trailing <hr> dropped
+        # footnote reference: kramdown-style markup plus a tooltip with the note's text
+        self.assertIn('Footnoted<sup id="fnref:1"><a href="#fn:1" class="footnote" rel="footnote" '
+                      'role="doc-noteref" title="The &quot;note&quot; &amp; &lt;tags&gt; with bold">1</a></sup> text', md)
+        # <hr> then the footnotes list, with markdown still rendered inside
+        self.assertIn('\n---\n\n<div class="footnotes" role="doc-endnotes" markdown="1">\n<ol markdown="1">\n'
+                      '<li id="fn:1" markdown="1">\nThe "note" & &lt;tags> with **bold** '
+                      '<a href="#fnref:1" class="reversefootnote" role="doc-backlink">&#8617;</a>\n</li>', md)
+        self.assertEqual(md.split("\n---\n", 1)[1].count("\n---\n"), 1)  # only ours; Google's <hr> dropped
+        self.assertNotIn("[^1]", md)
         self.assertEqual(md.count("<!--more-->"), 1)
         self.assertLess(md.index("<!--more-->"), md.index("Second paragraph"))
 
