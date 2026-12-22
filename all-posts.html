@@ -10,9 +10,11 @@ layout: default
     <div style="padding-bottom: 30px;">
       <h2 style="margin-bottom: 4px;"><a href="{{ post.url | prepend: site.baseurl }}">{{ post.title }}</a></h2>
         <small>{{ post.date | date: "%-d %B %Y" }}</small>
+        <div class="post-excerpt">
         <p>
           {{ post.excerpt }}
         </p>
+        </div>
     </div>
   {% endfor %}
 </div>
