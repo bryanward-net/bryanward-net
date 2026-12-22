@@ -1,0 +1,11 @@
+[project]
+name = "gdoc-to-post"
+version = "0.1.0"
+description = "Convert a Google Doc into a Jekyll blog post (Markdown + images)"
+requires-python = ">=3.9"
+dependencies = [
+    "pillow>=10.0",
+]
+
+[tool.uv]
+package = false
