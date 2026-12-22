@@ -14,6 +14,13 @@ section a:hover, section a:focus {
   text-decoration: underline;
 }
 
+/* Images are stored at full resolution; shrink them to fit the content column
+   (keeping their aspect ratio).  Click one to view it at full size. */
+section img {
+  max-width: 100%;
+  height: auto;
+}
+
 /* Click-to-expand images (assets/js/lightbox.js) */
 section img.zoomable {
   cursor: zoom-in;
