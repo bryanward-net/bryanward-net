@@ -1,7 +1,7 @@
 ---
 title: "Design Philosophy for eduroam Wi-Fi Networking"
 slug: "design-philosophy-for-eduroam-wi-fi-networking"
-date: "2026-12-22T06:35:17"
+date: "2026-12-22T07:31:55"
 categories: ["Uncategorized"]
 tags: []
 draft: true
