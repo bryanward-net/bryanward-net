@@ -1,5 +1,5 @@
 ---
-title: "Good bye telnet"
+title: "Goodbye telnet"
 slug: "goodbye-telnet"
 date: "2026-12-2T16:50:00"
 categories: ["Uncategorized"]
