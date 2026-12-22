@@ -19,3 +19,8 @@ github:
     default-mime-type: text/html
 feed:
     excerpt_only: true
+exclude:
+- Gemfile
+- Gemfile.lock
+- vendor
+- OLD_posts
