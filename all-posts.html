@@ -5,7 +5,8 @@ layout: default
 <h1>All Posts</h1>
 <hr />
 <div style="padding-top: 30px;">
-  {% for post in site.posts %}
+  {% assign visible_posts = site.posts | where_exp: "p", "p.draft != true" %}
+  {% for post in visible_posts %}
     <div style="padding-bottom: 30px;">
       <h2 style="margin-bottom: 4px;"><a href="{{ post.url | prepend: site.baseurl }}">{{ post.title }}</a></h2>
         <small>{{ post.date | date: "%-d %B %Y" }}</small>
