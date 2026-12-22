@@ -6,3 +6,10 @@
 h1.title a {
   color: #000000;
 }
+
+/* Links in the body of a post or page: underline on hover instead of the
+   theme's bold.  (The nav in <header> and the footer keep the theme style.) */
+section a:hover, section a:focus {
+  font-weight: inherit;
+  text-decoration: underline;
+}
