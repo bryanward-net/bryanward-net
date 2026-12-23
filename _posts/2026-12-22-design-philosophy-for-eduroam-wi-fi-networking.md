@@ -1,7 +1,7 @@
 ---
 title: "Design Philosophy for eduroam Wi-Fi Networking"
 slug: "design-philosophy-for-eduroam-wi-fi-networking"
-date: "2026-12-22T21:59:49"
+date: "2026-12-22T22:07:41"
 categories: ["Uncategorized"]
 tags: []
 draft: true
@@ -46,10 +46,13 @@ But how then can we ensure our users’ devices are using the newest bells and w
 One technical configuration that eduroam policy does require, is the acceptance of all EAP types and methods on your infrastructure’s APs and RADIUS server. Although your clients and IdP service may be configured to use EAP-TLS, I would bet that most eduroam visitors on your network are still using EAP-PEAP/MSCHAPv2. Based on data from Internet2<sup id="fnref:14"><a href="#fn:14" class="footnote" rel="footnote" role="doc-noteref" title="Thank you, Mary!">14</a></sup>, the US eduroam NRO, showed that 76% of authentications in 2025 were using PEAP, 17% were using EAP-TLS, and 6% were using TTLS. Amazingly (and frighteningly) some visitors were using EAP-MSCHAPv2 *without* PEAP<sup id="fnref:15"><a href="#fn:15" class="footnote" rel="footnote" role="doc-noteref" title="PEAP provides a protective wrapper around the insecure MSCHAPv2 method. This is scary.">15</a></sup> and LEAP<sup id="fnref:16"><a href="#fn:16" class="footnote" rel="footnote" role="doc-noteref" title="LEAP is a pre-standard method of managing WEP keys. Yes, WEP. Since eduroam is based on WPA2, I wonder how this even works!">16</a></sup>,<sup id="fnref:17"><a href="#fn:17" class="footnote" rel="footnote" role="doc-noteref" title="https://en.wikipedia.org/wiki/Lightweight_Extensible_Authentication_Protocol">17</a></sup>. (If you’re reading this and you’re using either of these methods for your eduroam clients, you seriously need to fix things.)
 
 ![image]({{ "/assets/img/posts/2026-12-22-image1.png" | relative_url }})
+{: style="text-align: center"}
 
 ![image]({{ "/assets/img/posts/2026-12-22-image2.png" | relative_url }})
+{: style="text-align: center"}
 
 2025 eduroam US Authentication Method Statistics
+{: style="text-align: center"}
 
 In the future, I both hope and expect my stance on some of these topics to continue to evolve. I would love to see that no more eduroam users are connecting with WPA2, that they all support 802.11r and .11w, and that nobody is using MSCHAPv2 (even with PEAP) for authentication anymore. I’d also love to see that every device is able to support 6GHz in a power-efficient manner, and that there’s 6GHz coverage everywhere it’s needed. But I also don’t think that’s going to be a reality for quite a long time. I expect to be able to flip the switch and enforce WPA3 without causing trouble before I can turn off 2.4GHz campus-wide. These kinds of changes, however, should be coordinated with the eduroam SP community. Perhaps in the not-too-distant future, network analytics will show that WPA3 is fully supported by all eduroam clients and that the eduroam SPs, collectively, can agree on a timeline to remove support for WPA2 and WPA2/3 Transition Mode. This is one network flag day event I would actually look forward to working towards.
 
