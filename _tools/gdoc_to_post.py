@@ -133,6 +133,19 @@ def parse_css(doc):
     return fmt
 
 
+def parse_align(doc):
+    """{css class: 'center' | 'right'} for paragraph styles with that text-align."""
+    out = {}
+    for style in re.findall(r"<style.*?</style>", doc, flags=re.S):
+        style = re.sub(r"@import[^;]*;", "", style)
+        for names, body in re.findall(r"((?:\.[\w-]+)+)\s*\{([^}]*)\}", style):
+            m = re.search(r"(?<![\w-])text-align:\s*(center|right)", body)
+            if m:
+                for cls in re.findall(r"\.([\w-]+)", names):
+                    out[cls] = m.group(1)
+    return out
+
+
 def px(style, prop):
     m = re.search(rf"(?<![\w-]){prop}:\s*(-?[\d.]+)px", style or "")
     return float(m.group(1)) if m else None
@@ -155,14 +168,16 @@ class Block:
         self.list_ctx = list_ctx  # (depth, marker, continuation)
         self.footnote = None      # footnote number if this is a footnote definition
         self.mono_hint = False    # contains a monospace span (even an empty one: a blank code line)
+        self.align = None         # "center" / "right" when the paragraph is aligned
         self.from_li = False      # block opened by an <li> (Google puts text directly in <li>)
         self.rows = []            # tables
 
 
 class Converter(HTMLParser):
-    def __init__(self, css):
+    def __init__(self, css, align=None):
         super().__init__(convert_charrefs=True)
         self.css = css
+        self.align = align or {}
         self.blocks = []
         self.footnotes = {}
         self.cur = None
@@ -233,6 +248,7 @@ class Converter(HTMLParser):
                     self.cur.kind = tag
                 return
             self.open_block(tag)
+            self.cur.align = next((self.align[c] for c in reversed(classes) if c in self.align), None)
             if "title" in classes:
                 self.cur.kind = "title"
             elif "subtitle" in classes:
@@ -621,6 +637,15 @@ def is_code_block(b):
     return bool(runs) and all(r.kind == "text" and "code" in r.fmt and not r.href for r in runs)
 
 
+def with_align(text, align):
+    """Centre / right-align via a kramdown block IAL after each paragraph of `text`
+    (a single block can hold several, e.g. an image followed by text)."""
+    if not align:
+        return text
+    ial = f'{{: style="text-align: {align}"}}'
+    return "\n\n".join(chunk + "\n" + ial for chunk in text.split("\n\n"))
+
+
 def blocks_to_markdown(blocks, footnotes, images, heading_offset=0):
     """Returns (list of (kind, text)) where kind is p/list/code/h/etc."""
     out = []
@@ -654,11 +679,11 @@ def blocks_to_markdown(blocks, footnotes, images, heading_offset=0):
         elif b.kind == "subtitle":
             text = render_runs([Run(r.kind, r.text, r.fmt | {"italic"}, r.href, r.extra) if r.kind == "text" else r
                                 for r in b.runs], images, strip_bold=True)
-            out.append(("p", escape_block_start(text)))
+            out.append(("p", with_align(escape_block_start(text), b.align)))
         elif b.kind.startswith("h") or b.kind == "title":
             level = int(b.kind[1]) if b.kind[0] == "h" and b.kind[1:].isdigit() else 1
             level = min(level + heading_offset, 6)
-            out.append(("h", "#" * level + " " + render_runs(b.runs, images, strip_bold=True)))
+            out.append(("h", with_align("#" * level + " " + render_runs(b.runs, images, strip_bold=True), b.align)))
         else:
             text = render_runs(b.runs, images)
             if b.list_ctx:
@@ -670,7 +695,7 @@ def blocks_to_markdown(blocks, footnotes, images, heading_offset=0):
                 else:
                     out.append(("list", f"{indent}{marker} {text}"))
             else:
-                out.append(("p", escape_block_start(text)))
+                out.append(("p", with_align(escape_block_start(text), b.align)))
     # Footnotes: written as HTML (not [^n]: ...) so the references can carry tooltips.
     # markdown="1" makes kramdown still render the markdown inside.  Same structure
     # kramdown itself generates, so the theme's footnote styling applies.
@@ -780,7 +805,7 @@ def main(argv=None):
     root = str(PurePosixPath(html_name).parent)
     doc = zf.read(html_name).decode("utf-8")
 
-    conv = Converter(parse_css(doc))
+    conv = Converter(parse_css(doc), parse_align(doc))
     conv.feed(doc)
     conv.close()
     blocks = conv.blocks

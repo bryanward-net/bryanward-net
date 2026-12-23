@@ -63,12 +63,14 @@ If any target file already exists, nothing is written (unless `--force`).
 
 Headings, bold, italic, strikethrough, links, monospace text (inline code, or a fenced code block
 when a whole paragraph is monospace), bulleted and numbered lists (including nested), tables,
-footnotes (`[^n]`), images (with crops applied and alt text kept), and Google's Subtitle style
-(rendered as an italic line). `<!--more-->` is inserted after the first paragraph, which is the
+footnotes (as HTML with hover tooltips), images (with crops applied and alt text kept), centered and
+right-aligned paragraphs, headings and images (a kramdown `{: style="text-align: center"}` line after the
+block), and Google's Subtitle style (rendered as an italic line). `<!--more-->` is inserted after the first paragraph, which is the
 excerpt separator in `_config.yml`.
 
-Not detected: image captions, centered or aligned text, text colors, and font sizes.
-Those come out as plain paragraphs, so edit the Markdown by hand if you need them.
+Not detected: image captions as such (a caption is just a paragraph, centered if the doc centers it),
+justified text, indentation, text colors, and font sizes. Those come out as plain paragraphs, so edit
+the Markdown by hand if you need them.
 
 ## Tests
 

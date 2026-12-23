@@ -1,6 +1,7 @@
 """Tests for gdoc_to_post.  Run from _tools/:  uv run python -m unittest discover -s tests"""
 import contextlib
 import io
+import re
 import sys
 import tempfile
 import unittest
@@ -14,7 +15,7 @@ from PIL import Image  # noqa: E402
 import gdoc_to_post  # noqa: E402
 
 CSS = ('.b{font-weight:700}.i{font-style:italic}.m{font-family:"Courier New"}'
-       '.c0{font-size:11pt;font-family:"Calibri"}')
+       '.c0{font-size:11pt;font-family:"Calibri";text-align:left}.ctr{text-align:center}.rt{text-align:right}')
 
 WRAP = ('<span style="overflow: hidden; display: inline-block; margin: 0.00px 0.00px; '
         'border: 0.00px solid #000000; width: {ww}px; height: {wh}px;">')
@@ -22,8 +23,8 @@ IMG = ('<img alt="{alt}" src="images/{name}" style="width: {w}px; height: {h}px;
        'margin-left: {ml}px; margin-top: {mt}px; transform: rotate(0.00rad) translateZ(0px);"></span>')
 
 
-def image_para(name, alt, w, h, ww, wh, ml=0, mt=0):
-    return ('<p class="c0">' + WRAP.format(ww=ww, wh=wh)
+def image_para(name, alt, w, h, ww, wh, ml=0, mt=0, cls="c0"):
+    return (f'<p class="{cls}">' + WRAP.format(ww=ww, wh=wh)
             + IMG.format(name=name, alt=alt, w=w, h=h, ml=ml, mt=mt) + "</p>")
 
 
@@ -52,6 +53,10 @@ BODY = "".join([
     image_para("image1.png", "A cropped chart", 500, 200, 250, 100, ml=-100, mt=-50),
     image_para("image1.png", "", 500, 200, 500, 200),
     image_para("image2.png", "", 2000, 500, 2000, 500),
+    '<p class="c0 ctr"><span>Centered text</span></p>',
+    '<h2 class="c0 ctr"><span>Centered heading</span></h2>',
+    image_para("image1.png", "", 500, 200, 500, 200, cls="c0 ctr"),
+    '<p class="c0 rt"><span>Right text</span></p>',
     '<hr style="page-break-before:always;display:none;">',
     '<div><p class="c0"><a href="#ftnt_ref1" id="ftnt1">[1]</a><span>&nbsp;The &quot;note&quot; &amp; &lt;tags&gt; with </span><span class="b">bold</span></p></div>',
 ])
@@ -111,6 +116,17 @@ class ConvertTests(unittest.TestCase):
 
     def post(self, folder="_posts"):
         return (self.repo / folder / "2026-01-02-my-test-post.md").read_text()
+
+    # -- alignment ----------------------------------------------------------- #
+    def test_alignment(self):
+        self.run_main()
+        md = self.post()
+        ial = '{: style="text-align: center"}'
+        self.assertIn(f"\nCentered text\n{ial}\n", md)
+        self.assertIn(f"\n### Centered heading\n{ial}\n", md)
+        self.assertRegex(md, r'relative_url \}\}\)\n' + re.escape(ial))      # centered image
+        self.assertIn('\nRight text\n{: style="text-align: right"}\n', md)
+        self.assertEqual(md.count("{:"), 4)               # nothing else gets an alignment
 
     # -- draft flag ---------------------------------------------------------- #
     def test_draft_is_default_and_publish_omits_flags(self):
