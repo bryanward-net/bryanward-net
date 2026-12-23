@@ -4,8 +4,6 @@ slug: "design-philosophy-for-eduroam"
 date: "2026-12-22T22:07:41"
 categories: ["Uncategorized"]
 tags: []
-draft: true
-sitemap: false
 ---
 LCMI – Least Capable, Most Important. It’s a term often used by Wi-Fi engineers to refer to the oldest, most painful to work with client devices that must be supported on a network. In many environments, these typically end up being some ancient 802.11b-only devices that are critical to business or facility operations and they absolutely cannot be upgraded or replaced because of reasons that make little logical sense to the network engineer tasked with supporting them.
 
